@@ -1,102 +1,46 @@
-// middlewares/auth.middleware.ts
-import { NextFunction, Request, Response } from "express";
-import { auth as betterAuth } from '../lib/auth'
+import { Request, Response, NextFunction } from 'express';
+import jwt, { JwtPayload } from 'jsonwebtoken';
+import prisma from '../lib/prisma';
+import ApiError from '../errors/ApiError';
+import { Role } from '@prisma/client';
 
-export enum UserRole {
-    STUDENT = "STUDENT",
-    TUTOR = "TUTOR",
-    ADMIN = "ADMIN"
-}
-
-export interface AuthenticatedUser {
-    id: string;
-    email: string;
-    name: string;
-    role: UserRole;
-    emailVerified: boolean;
-}
-
-declare global {
-    namespace Express {
-        interface Request {
-            user?: AuthenticatedUser;
-        }
-    }
-}
-
-// Main authentication middleware
-export const authenticate = async (req: Request, res: Response, next: NextFunction) => {
+export const auth = (...requiredRoles: Role[]) => {
+  return async (req: Request, res: Response, next: NextFunction) => {
     try {
-        // Get session from Better Auth
-        const session = await betterAuth.api.getSession({
-            headers: req.headers as any
-        });
+      const token = req.headers.authorization?.split(' ')[1];
+      if (!token) {
+        throw new ApiError(401, 'You are not authorized');
+      }
 
-        if (!session) {
-            return res.status(401).json({
-                success: false,
-                message: "Authentication required. Please login."
-            });
-        }
+      // Verify token
+      const decoded = jwt.verify(token, process.env.JWT_SECRET as string) as JwtPayload;
 
-        // Extract role from additionalFields (default to STUDENT)
-        const userRole = (session.user.role as UserRole) || UserRole.STUDENT;
+      // Check if user exists
+      const user = await prisma.user.findUnique({
+        where: { id: decoded.userId },
+      });
 
-        // Validate role
-        const validRoles = Object.values(UserRole);
-        if (!validRoles.includes(userRole)) {
-            return res.status(403).json({
-                success: false,
-                message: "Invalid user role configuration."
-            });
-        }
+      if (!user) {
+        throw new ApiError(404, 'User not found');
+      }
 
-        // Attach user to request
-        req.user = {
-            id: session.user.id,
-            email: session.user.email,
-            name: session.user.name,
-            role: userRole,
-            emailVerified: session.user.emailVerified
-        };
+      // Check if user is banned
+      if (user.isBanned) {
+        throw new ApiError(403, 'This user is banned');
+      }
+      
+      // Attach user to the request object
+      req.user = user;
 
-        next();
-    } catch (error: any) {
-        console.error("Auth middleware error:", error);
-        return res.status(500).json({
-            success: false,
-            message: "Internal server error during authentication."
-        });
+      // Check if user has the required role
+      if (requiredRoles.length && !requiredRoles.includes(user.role)) {
+        throw new ApiError(403, 'Forbidden: You do not have permission to perform this action');
+      }
+      
+      next();
+    } catch (error) {
+      // Pass errors to the global error handler
+      next(error);
     }
+  };
 };
-
-// Role-based authorization middleware
-export const authorize = (...allowedRoles: UserRole[]) => {
-    return (req: Request, res: Response, next: NextFunction) => {
-        if (!req.user) {
-            return res.status(401).json({
-                success: false,
-                message: "User not authenticated."
-            });
-        }
-
-        if (allowedRoles.length > 0 && !allowedRoles.includes(req.user.role)) {
-            return res.status(403).json({
-                success: false,
-                message: `Access denied. Required roles: ${allowedRoles.join(', ')}`
-            });
-        }
-
-        next();
-    };
-};
-
-
-const auth = (...roles: UserRole[]) => {
-    return [
-        authenticate,
-        roles.length > 0 ? authorize(...roles) : (req: Request, res: Response, next: NextFunction) => next()
-    ];
-};
-
-export default auth;
