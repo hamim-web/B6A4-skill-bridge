@@ -1,26 +1,10 @@
 "use client";
 
-import { Menu, LogOut, User } from "lucide-react";
-import { cn } from "@/lib/utils";
-import { 
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@/components/ui/accordion";
-import { Button } from "@/components/ui/button";
-import {
-  NavigationMenu, 
-  NavigationMenuItem,
-  NavigationMenuLink,
-  NavigationMenuList, 
-} from "@/components/ui/navigation-menu";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet";
+import Link from "next/link";
+import { useAuth } from "@/providers/AuthProvider";
+import { studentRoutes } from "@/routes/studentRoutes";
+import { tutorRoutes } from "@/routes/tutorRoutes";
+import { adminRoutes } from "@/routes/adminRoutes";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -29,550 +13,133 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import Link from "next/link";
-import { ModeToggle } from "./ModeToggle";
-import { useState, useEffect } from "react";
-import { authClient } from "@/lib/auth-client";
-import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import {
+    Sheet,
+    SheetContent,
+    SheetTrigger,
+  } from "@/components/ui/sheet";
+import { Button } from "@/components/ui/button";
+import { Menu, UserCircle } from "lucide-react";
+import { Route, Routes } from "@/types";
 
-interface MenuItem {
-  title: string;
-  url: string;
-  description?: string;
-  icon?: React.ReactNode;
-  items?: MenuItem[];
+const
+ 
+getRoutesByRole = (role: 'STUDENT' | 'TUTOR' | 'ADMIN' | undefined | null) => {
+    switch (role) {
+        case 'STUDENT':
+            return studentRoutes;
+        case 'TUTOR':
+            return tutorRoutes;
+        case 'ADMIN':
+            return adminRoutes;
+        default:
+            return [];
+    }
 }
 
-interface NavbarProps {
-  className?: string;
-  logo?: {
-    url: string;
-    src: string;
-    alt: string;
-    title: string;
-    className?: string;
-  };
-  menu?: MenuItem[];
-  auth?: {
-    login: {
-      title: string;
-      url: string;
-    };
-    signup: {
-      title: string;
-      url: string;
-    };
-  };
-}
+export default function Navbar() {
+  const { isAuthenticated, user, logout, isLoading } = useAuth();
+  const roleBasedRoutes = getRoutesByRole(user?.role);
 
-const Navbar = ({
-  logo = {
-    url: "/",
-    src: "/logo.svg",
-    alt: "logo",
-    title: "Your App",
-  },
-  menu = [
-    { title: "Home", url: "/" },
-    { title: "About", url: "/about" },
-    { title: "Contact", url: "/contact" },
-  ],
-  auth = {
-    login: { title: "Login", url: "/login" },
-    signup: { title: "Register", url: "/register" },
-  },
-  className,
-}: NavbarProps) => {
-  const router = useRouter();
-  const [user, setUser] = useState<any>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
-  const [isMounted, setIsMounted] = useState(false);
-
-  useEffect(() => {
-    setIsMounted(true);
-    checkSession();
-  }, []);
-
-  const checkSession = async () => {
-    try {
-      const { data } = await authClient.getSession();
-      setUser(data?.user || null);
-    } catch (error) {
-      console.error("Session check error:", error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleLogout = async () => {
-    setIsLoggingOut(true);
-    try {
-      const toastId = toast.loading("Logging out...");
-      
-      const { error } = await authClient.signOut();
-      
-      if (error) {
-        toast.error(`Logout failed: ${error.message}`, { id: toastId });
-        setIsLoggingOut(false);
-        return;
-      }
-      
-      toast.success("Logged out successfully", { id: toastId });
-      
-      setUser(null);
-      
-      setTimeout(() => {
-        router.push("/login");
-        router.refresh();
-      }, 500);
-      
-    } catch (error) {
-      toast.error("Something went wrong while logging out");
-    } finally {
-      setIsLoggingOut(false);
-    }
-  };
-
-  const getUserMenu = () => {
-    if (!user) return menu;
-    
-    const roleSpecificMenu = [];
-    
-    if (user.role === "ADMIN") {
-      roleSpecificMenu.push({ title: "Admin Dashboard", url: "/admin-dashboard" });
-    } else if (user.role === "TUTOR") {
-      roleSpecificMenu.push({ title: "Tutor Dashboard", url: "/tutor-dashboard" });
-    } else if (user.role === "STUDENT") {
-      roleSpecificMenu.push({ title: "Dashboard", url: "/dashboard" });
-    }
-    
-    roleSpecificMenu.push(
-      { title: "Profile", url: "/profile" },
-      { title: "Settings", url: "/settings" }
-    );
-    
-    return roleSpecificMenu;
-  };
-
-  const userMenu = getUserMenu();
-  const isAuthenticated = !!user;
-
-  const renderMenuItem = (item: MenuItem) => {
-    return (
-      <NavigationMenuItem key={item.title}>
-        <NavigationMenuLink asChild>
-          <Link
-            href={item.url}
-            className={cn(
-              "group inline-flex h-10 items-center justify-center rounded-md px-4 py-2 text-sm font-medium transition-colors",
-              "hover:bg-accent hover:text-accent-foreground",
-              "focus:bg-accent focus:text-accent-foreground focus:outline-none",
-              "data-[active]:bg-accent/50 data-[active]:font-medium"
-            )}
-          >
-            {item.title}
-          </Link>
-        </NavigationMenuLink>
-      </NavigationMenuItem>
-    );
-  };
-
-  const renderMobileMenuItem = (item: MenuItem) => {
-    if (item.items) {
-      return (
-        <AccordionItem key={item.title} value={item.title} className="border-b-0">
-          <AccordionTrigger className="py-3 text-base font-semibold hover:no-underline">
-            {item.title}
-          </AccordionTrigger>
-          <AccordionContent className="mt-2 pl-4">
-            <div className="flex flex-col gap-2">
-              {item.items.map((subItem) => (
-                <Link
-                  key={subItem.title}
-                  href={subItem.url}
-                  className="py-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  {subItem.title}
-                </Link>
-              ))}
-            </div>
-          </AccordionContent>
-        </AccordionItem>
-      );
-    }
-
-    return (
-      <Link
-        key={item.title}
-        href={item.url}
-        className="py-3 text-base font-semibold hover:text-primary transition-colors"
-      >
-        {item.title}
-      </Link>
-    );
-  };
-
-  const UserProfileDropdown = () => (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className="gap-2">
-          <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center">
-            <span className="text-xs font-medium">
-              {user?.name?.[0] || user?.email?.[0] || <User className="h-3 w-3" />}
-            </span>
-          </div>
-          <div className="hidden md:flex flex-col items-start">
-            <span className="text-xs font-medium leading-none">
-              {user?.name || "User"}
-            </span>
-            <span className="text-xs text-muted-foreground capitalize">
-              {user?.role?.toLowerCase() || "user"}
-            </span>
-          </div>
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuLabel>
-          <div className="flex flex-col space-y-1">
-            <p className="text-sm font-medium leading-none">{user?.name || "User"}</p>
-            <p className="text-xs leading-none text-muted-foreground">
-              {user?.email}
-            </p>
-          </div>
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <Link href="/profile" className="cursor-pointer">
-            <User className="mr-2 h-4 w-4" />
-            Profile
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild>
-          <Link href="/settings" className="cursor-pointer">
-            <svg className="mr-2 h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-            </svg>
-            Settings
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem 
-          onClick={handleLogout}
-          disabled={isLoggingOut}
-          className="text-red-600 focus:text-red-600 cursor-pointer"
-        >
-          <LogOut className="mr-2 h-4 w-4" />
-          {isLoggingOut ? "Logging out..." : "Logout"}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+  const renderNavLinks = (routes: Routes, isMobile = false) => (
+    routes.map((section: Route) => (
+        section.items.map((item) => (
+            <Link
+                key={item.url}
+                href={item.url}
+                className={`text-sm font-medium transition-colors hover:text-primary ${isMobile ? 'block py-2' : ''}`}
+            >
+                {item.title}
+            </Link>
+        ))
+    ))
   );
 
-  // Don't render anything until component is mounted on client
-  if (!isMounted) {
-    return (
-      <header className={cn("sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60", className)}>
-        <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="h-16 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="h-8 w-8 bg-muted rounded"></div>
-              <div className="h-6 w-32 bg-muted rounded"></div>
-            </div>
-            <div className="h-9 w-20 bg-muted rounded"></div>
-          </div>
-        </div>
-      </header>
-    );
-  }
-
   return (
-    <header className={cn("sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60", className)}>
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Desktop Menu */}
-        <div className="hidden h-16 items-center justify-between lg:flex">
-          {/* Logo and Navigation */}
-          <div className="flex flex-1 items-center justify-start gap-8">
-            {/* Logo */}
-            <Link 
-              href={logo.url} 
-              className="flex items-center gap-2 flex-shrink-0 hover:opacity-80 transition-opacity"
-            >
-              <img
-                src={logo.src}
-                className="h-8 w-auto dark:invert"
-                alt={logo.alt}
-              />
-              <span className="text-lg font-semibold tracking-tighter whitespace-nowrap">
-                {logo.title}
-              </span>
-            </Link>
-
-            {/* Navigation Menu */}
-            <div className="flex flex-1 justify-center">
-              <NavigationMenu className="max-w-2xl">
-                <NavigationMenuList className="gap-1">
-                  {isAuthenticated ? (
-                    userMenu.map((item) => renderMenuItem(item))
-                  ) : (
-                    menu.map((item) => renderMenuItem(item))
-                  )}
-                </NavigationMenuList>
-              </NavigationMenu>
-            </div>
-          </div>
-
-          {/* Right Side Actions */}
-          <div className="flex flex-1 items-center justify-end gap-3">
-            <div className="flex items-center gap-3">
-              <ModeToggle />
-              
-              {isLoading ? (
-                <div className="flex items-center gap-2">
-                  <div className="h-9 w-20 rounded-md bg-muted animate-pulse"></div>
-                  <div className="h-9 w-20 rounded-md bg-muted animate-pulse"></div>
-                </div>
-              ) : isAuthenticated ? (
-                <>
-                  <UserProfileDropdown />
-                </>
-              ) : (
-                <>
-                  <Button 
-                    asChild 
-                    variant="outline" 
-                    size="sm"
-                    className="hidden sm:inline-flex"
-                  >
-                    <Link href={auth.login.url}>{auth.login.title}</Link>
-                  </Button>
-                  <Button 
-                    asChild 
-                    size="sm"
-                    className="hidden sm:inline-flex"
-                  >
-                    <Link href={auth.signup.url}>{auth.signup.title}</Link>
-                  </Button>
-                </>
-              )}
-              
-              {/* Mobile Menu Button */}
-              <Sheet>
-                <SheetTrigger asChild className="lg:hidden">
-                  <Button variant="outline" size="icon">
-                    <Menu className="size-4" />
-                  </Button>
-                </SheetTrigger>
-                <SheetContent side="right" className="w-[300px] sm:w-[400px]">
-                  <SheetHeader className="text-left">
-                    <SheetTitle>
-                      <Link href={logo.url} className="flex items-center gap-2">
-                        <img
-                          src={logo.src}
-                          className="h-8 w-auto dark:invert"
-                          alt={logo.alt}
-                        />
-                        <span className="text-lg font-semibold">{logo.title}</span>
-                      </Link>
-                    </SheetTitle>
-                  </SheetHeader>
-                  <div className="mt-8 flex flex-col gap-6">
-                    <div className="flex flex-col gap-4">
-                      {isAuthenticated 
-                        ? userMenu.map((item) => renderMobileMenuItem(item))
-                        : menu.map((item) => renderMobileMenuItem(item))}
-                    </div>
-                    <div className="flex flex-col gap-3 pt-4 border-t">
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-medium">Theme</span>
-                        <ModeToggle />
-                      </div>
-                      
-                      {isAuthenticated ? (
-                        <>
-                          <div className="flex items-center gap-3 py-2">
-                            <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center">
-                              <span className="text-xs font-medium">
-                                {user?.name?.[0] || user?.email?.[0] || "U"}
-                              </span>
-                            </div>
-                            <div className="flex flex-col">
-                              <span className="font-medium text-sm">{user?.name || "User"}</span>
-                              <span className="text-xs text-muted-foreground">{user?.email}</span>
-                            </div>
-                          </div>
-                          <Button 
-                            asChild 
-                            variant="outline" 
-                            className="w-full"
-                          >
-                            <Link href="/profile">Profile</Link>
-                          </Button>
-                          <Button 
-                            asChild 
-                            variant="outline" 
-                            className="w-full"
-                          >
-                            <Link href="/settings">Settings</Link>
-                          </Button>
-                          <Button 
-                            onClick={handleLogout}
-                            variant="destructive"
-                            className="w-full"
-                            disabled={isLoggingOut}
-                          >
-                            {isLoggingOut ? "Logging out..." : "Logout"}
-                          </Button>
-                        </>
-                      ) : (
-                        <>
-                          <Button asChild variant="outline" className="w-full">
-                            <Link href={auth.login.url}>{auth.login.title}</Link>
-                          </Button>
-                          <Button asChild className="w-full">
-                            <Link href={auth.signup.url}>{auth.signup.title}</Link>
-                          </Button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </SheetContent>
-              </Sheet>
-            </div>
-          </div>
+    <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+      <div className="container flex h-14 items-center">
+        <div className="mr-4 hidden md:flex">
+          <Link href="/" className="mr-6 flex items-center space-x-2">
+            <span className="font-bold">SkillBridge</span>
+          </Link>
+          <nav className="flex items-center space-x-6 text-sm font-medium">
+            {/* Add public routes here if any, e.g., Tutors, About */}
+            <Link href="/tutors">Tutors</Link>
+            <Link href="/about">About</Link>
+          </nav>
         </div>
 
-        {/* Mobile Menu (for tablets and below) */}
-        <div className="flex h-16 items-center justify-between lg:hidden">
-          {/* Logo */}
-          <Link 
-            href={logo.url} 
-            className="flex items-center gap-2 flex-shrink-0"
-          >
-            <img
-              src={logo.src}
-              className="h-8 w-auto dark:invert"
-              alt={logo.alt}
-            />
-            <span className="text-lg font-semibold tracking-tighter hidden sm:inline">
-              {logo.title}
-            </span>
-          </Link>
-
-          {/* Right Side Actions for Mobile */}
-          <div className="flex items-center gap-2">
-            {!isLoading && isAuthenticated && (
-              <div className="hidden sm:flex items-center gap-2 mr-2">
-                <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center">
-                  <span className="text-xs font-medium">
-                    {user?.name?.[0] || user?.email?.[0] || "U"}
-                  </span>
-                </div>
-              </div>
-            )}
-            
-            <div className="hidden sm:flex items-center gap-2">
-              <ModeToggle />
-              {!isLoading && !isAuthenticated && (
-                <Button 
-                  asChild 
-                  variant="outline" 
-                  size="sm"
-                >
-                  <Link href={auth.login.url}>{auth.login.title}</Link>
-                </Button>
-              )}
-            </div>
-            
-            {/* Mobile Menu Button */}
+        {/* Mobile Menu */}
+        <div className="md:hidden">
             <Sheet>
-              <SheetTrigger asChild>
-                <Button variant="outline" size="icon">
-                  <Menu className="size-4" />
-                </Button>
-              </SheetTrigger>
-              <SheetContent side="right" className="w-[300px] sm:w-[400px]">
-                <SheetHeader className="text-left">
-                  <SheetTitle>
-                    <Link href={logo.url} className="flex items-center gap-2">
-                      <img
-                        src={logo.src}
-                        className="h-8 w-auto dark:invert"
-                        alt={logo.alt}
-                      />
-                      <span className="text-lg font-semibold">{logo.title}</span>
+                <SheetTrigger asChild>
+                    <Button variant="ghost" size="icon">
+                        <Menu className="h-5 w-5" />
+                    </Button>
+                </SheetTrigger>
+                <SheetContent side="left">
+                    <Link href="/" className="mr-6 flex items-center space-x-2 mb-4">
+                        <span className="font-bold">SkillBridge</span>
                     </Link>
-                  </SheetTitle>
-                </SheetHeader>
-                <div className="mt-8 flex flex-col gap-6">
-                  <div className="flex flex-col gap-4">
-                    {isAuthenticated 
-                      ? userMenu.map((item) => renderMobileMenuItem(item))
-                      : menu.map((item) => renderMobileMenuItem(item))}
-                  </div>
-                  <div className="flex flex-col gap-3 pt-4 border-t">
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-medium">Theme</span>
-                      <ModeToggle />
-                    </div>
-                    
-                    {isAuthenticated ? (
-                      <>
-                        <div className="flex items-center gap-3 py-2">
-                          <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center">
-                            <span className="text-xs font-medium">
-                              {user?.name?.[0] || user?.email?.[0] || "U"}
-                            </span>
-                          </div>
-                          <div className="flex flex-col">
-                            <span className="font-medium text-sm">{user?.name || "User"}</span>
-                            <span className="text-xs text-muted-foreground">{user?.email}</span>
-                          </div>
-                        </div>
-                        <Button 
-                          asChild 
-                          variant="outline" 
-                          className="w-full"
-                        >
-                          <Link href="/profile">Profile</Link>
-                        </Button>
-                        <Button 
-                          asChild 
-                          variant="outline" 
-                          className="w-full"
-                        >
-                          <Link href="/settings">Settings</Link>
-                        </Button>
-                        <Button 
-                          onClick={handleLogout}
-                          variant="destructive"
-                          className="w-full"
-                          disabled={isLoggingOut}
-                        >
-                          {isLoggingOut ? "Logging out..." : "Logout"}
-                        </Button>
-                      </>
-                    ) : (
-                      <>
-                        <Button asChild variant="outline" className="w-full">
-                          <Link href={auth.login.url}>{auth.login.title}</Link>
-                        </Button>
-                        <Button asChild className="w-full">
-                          <Link href={auth.signup.url}>{auth.signup.title}</Link>
-                        </Button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              </SheetContent>
+                    <nav className="grid gap-4">
+                       <Link href="/tutors" className="text-sm font-medium transition-colors hover:text-primary">Tutors</Link>
+                       <Link href="/about" className="text-sm font-medium transition-colors hover:text-primary">About</Link>
+                       <DropdownMenuSeparator />
+                       {isAuthenticated && renderNavLinks(roleBasedRoutes, true)}
+                    </nav>
+                </SheetContent>
             </Sheet>
-          </div>
+        </div>
+
+        <div className="flex flex-1 items-center justify-end space-x-4">
+          <nav className="flex items-center space-x-2">
+            {isLoading ? (
+                <div className="h-8 w-24 animate-pulse rounded-md bg-muted" />
+            ) : isAuthenticated && user ? (
+              <>
+                <div className="hidden md:flex">
+                    {/* Role-specific dashboard access can be a single link or a dropdown */}
+                </div>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="secondary" size="icon" className="rounded-full">
+                      <UserCircle className="h-5 w-5" />
+                      <span className="sr-only">Toggle user menu</span>
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuLabel>
+                        Hi, {user.name || user.email}!
+                        <p className="text-xs font-normal text-muted-foreground">{user.role}</p>
+                    </DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    {roleBasedRoutes.map((section: Route) => (
+                        section.items.map((item) => (
+                            <DropdownMenuItem key={item.url} asChild>
+                                <Link href={item.url}>{item.title}</Link>
+                            </DropdownMenuItem>
+                        ))
+                    ))}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={logout} className="text-red-500">
+                      Logout
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </>
+            ) : (
+              <>
+                <Button asChild variant="ghost">
+                    <Link href="/login">Login</Link>
+                </Button>
+                <Button asChild>
+                    <Link href="/register">Register</Link>
+                </Button>
+              </>
+            )}
+          </nav>
         </div>
       </div>
     </header>
   );
-};
-
-export { Navbar, type NavbarProps };
+}
